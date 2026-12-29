@@ -1,0 +1,39 @@
+name: Update casks
+
+on:
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Look for new releases
+        id: update
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/update.sh
+      - name: Commit
+        run: |
+          git diff --quiet && exit 0
+          git config user.name "Lex Fradski"
+          git config user.email "9950381+sermelipharo@users.noreply.github.com"
+          for cask in $(git diff --name-only -- Casks); do
+            name=$(basename "$cask" .rb)
+            version=$(sed -n 's/^  version "\(.*\)"$/\1/p' "$cask")
+            git commit -m "Update $name to $version" -- "$cask"
+          done
+          git push
+      - name: Report a failed lookup
+        if: steps.update.outcome == 'failure'
+        run: exit 1
